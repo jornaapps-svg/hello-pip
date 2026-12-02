@@ -4,6 +4,21 @@
 html { -webkit-text-size-adjust: 100%; }
 body { overscroll-behavior: none; }
 
+/* ===== Instrucciones ===== */
+.bar-right { display: flex; gap: 8px; justify-self: end; }
+.chip.help { font-size: 1.2rem; padding: 8px 12px; }
+.intro { background: var(--card); border-radius: 32px; box-shadow: var(--shadow); padding: 22px 24px 26px; max-width: 560px; width: 100%; text-align: center; animation: pop .35s both; }
+.intro-top { display: flex; justify-content: center; align-items: center; gap: 10px; }
+.intro-icon { font-size: 3.4rem; }
+.intro h2 { margin: 6px 0 4px; font-size: 1.7rem; }
+.intro-text { font-size: clamp(1.15rem, 4.4vw, 1.45rem); line-height: 1.45; font-weight: 700; margin: 8px 0 14px; }
+.go-btn { min-width: 180px; font-size: 1.6rem; }
+.voices-help { margin: 14px 0; background: #f8fafc; border-radius: 14px; padding: 10px 14px; }
+.voices-help summary { font-weight: 800; cursor: pointer; }
+.voices-help p { margin: 8px 0; }
+.card-p h4 { margin-top: 20px; }
+.parents .field select { font-size: 1rem; max-width: 100%; text-overflow: ellipsis; }
+
 /* ===== Comunes de juego ===== */
 .profile small { color: var(--muted); font-weight: 700; }
 .field-label { font-weight: 800; text-align: left; margin: 10px 0 6px; }

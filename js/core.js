@@ -4,7 +4,7 @@ export const KEY = 'hellopip.v2';
 export const AGES = [4, 5, 6, 7, 8, 9, 10];
 
 export const state = (() => {
-  const base = { profiles: [], current: null, settings: { accent: 'en-US', rate: 0.85, sfx: true } };
+  const base = { profiles: [], current: null, settings: { accent: 'en-US', rate: 0.8, sfx: true, voiceEn: '', voiceEs: '', instrLang: 'es', instrMode: 'always' } };
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     return s ? { ...base, ...s, settings: { ...base.settings, ...s.settings } } : base;
@@ -24,19 +24,48 @@ export const wait = ms => new Promise(r => setTimeout(r, ms));
 export const html = (el, s) => { el.innerHTML = s; return el; };
 
 // ---------- voz ----------
+// Se elige la mejor voz del sistema: primero las "Premium/Enhanced/Natural/Neural" (iOS, Edge, Windows),
+// luego las de Google; se evitan las voces de broma de Apple. Los padres pueden fijar otra en ajustes.
 let voices = [];
 const loadVoices = () => { voices = window.speechSynthesis?.getVoices() ?? []; };
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.addEventListener('voiceschanged', loadVoices); }
 
-export function say(text) {
+const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|eddy|flo|fred|good news|grandma|grandpa|jester|junior|kathy|organ|ralph|reed|rocko|sandy|shelley|superstar|trinoids|whisper|wobble|zarvox|eloquence|compact|espeak/i;
+const normLang = l => (l || '').replace('_', '-').toLowerCase();
+export function voiceScore(v, lang) {
+  const vl = normLang(v.lang), want = lang.toLowerCase();
+  if (!vl.startsWith(want.slice(0, 2))) return -1;
+  let s = vl === want ? 20 : 5;
+  if (/premium|enhanced|mejorad|natural|neural|wavenet|studio|online/i.test(v.name)) s += 50;
+  if (/google/i.test(v.name)) s += 25;
+  if (/samantha|ava|zoe|allison|evan|nathan|daniel|kate|serena|aria|jenny|guy|libby|sonia|ryan|monica|paulina|jorge|elvira|alvaro/i.test(v.name)) s += 10;
+  if (NOVELTY.test(v.name)) s -= 60;
+  return s;
+}
+export function voicesFor(lang) {
+  return voices.filter(v => voiceScore(v, lang) >= 0).sort((a, b) => voiceScore(b, lang) - voiceScore(a, lang));
+}
+function pickVoice(lang, chosen) {
+  return (chosen && voices.find(v => v.voiceURI === chosen && normLang(v.lang).startsWith(lang.slice(0, 2).toLowerCase())))
+    || voicesFor(lang)[0] || null;
+}
+
+// Habla en frases separadas para que haya pausas naturales y no suene atropellado.
+function speakChunks(text, lang, voice, rate) {
+  const parts = (String(text).replace(/[_]+/g, ' blank ').match(/[^.!?…]+[.!?…]*/g) || []).map(p => p.trim()).filter(Boolean);
+  parts.forEach(p => {
+    const u = new SpeechSynthesisUtterance(p);
+    u.lang = voice?.lang || lang; u.voice = voice; u.rate = rate; u.pitch = 1.05;
+    speechSynthesis.speak(u);
+  });
+}
+
+export function say(text, { lang = 'en' } = {}) {
   if (!text || !('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(String(text).replace(/[_]+/g, ' blank '));
-  u.lang = state.settings.accent;
-  u.rate = state.settings.rate;
-  u.pitch = 1.1;
-  u.voice = voices.find(v => v.lang.replace('_', '-') === u.lang) || voices.find(v => v.lang.startsWith('en')) || null;
-  speechSynthesis.speak(u);
+  const s = state.settings;
+  if (lang === 'es') return speakChunks(text, 'es-ES', pickVoice('es-ES', s.voiceEs), Math.min(1, s.rate + 0.1));
+  speakChunks(text, s.accent, pickVoice(s.accent, s.voiceEn), s.rate);
 }
 export const hush = () => window.speechSynthesis?.cancel();
 

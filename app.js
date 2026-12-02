@@ -1,7 +1,8 @@
 // Hello Pip! — app principal: perfiles, mundos, actividades, nivel adaptativo y zona de padres.
-import { state, save, me, esc, say, hush, sfx, pip, clamp, wait, AGES } from './js/core.js';
+import { state, save, me, esc, say, hush, sfx, pip, clamp, wait, AGES, voicesFor } from './js/core.js';
 import { TOPICS } from './js/content.js';
 import { WORLDS, ACTIVITIES, NEEDS } from './js/catalog.js';
+import { INSTRUCTIONS, instructionKey } from './js/instructions.js';
 import quiz from './js/games/quiz.js';
 import truefalse from './js/games/truefalse.js';
 import memory from './js/games/memory.js';
@@ -156,7 +157,7 @@ function screenPlay(aid) {
     <header class="bar">
       <button class="chip" data-act="quit" aria-label="Salir">✕</button>
       <div class="progress"><i></i></div>
-      <span class="chip lv">Lv ${d + 1}</span>
+      <span class="bar-right"><button class="chip help" data-act="help" aria-label="¿Cómo se juega?">❓</button><span class="chip lv">Lv ${d + 1}</span></span>
     </header>
     <section class="stage g-${a.g}"></section>
   </main>`;
@@ -189,9 +190,39 @@ function screenPlay(aid) {
     cleanup() { cleanups.splice(0).forEach(f => { try { f(); } catch { /* nada */ } }); },
   };
   session = ctx;
-  ctx.on(stage, 'click', e => { if (e.target.closest('[data-speak]')) say(ctx.speakText?.() || ''); });
-  try { GAMES[a.g].start(ctx); }
-  catch (err) { console.error(err); stage.innerHTML = '<div class="panel"><h2>Ups…</h2><p>Este juego ha tenido un problema.</p></div>'; }
+  const ins = INSTRUCTIONS[instructionKey(a)];
+  const lang = state.settings.instrLang === 'en' ? 'en' : 'es';
+  ctx.instr = ins ? { text: ins[lang], lang } : null;
+  let started = false;
+  const begin = () => {
+    if (started) return;
+    started = true; hush();
+    (p.seenGames ||= {})[instructionKey(a)] = true; save();
+    stage.innerHTML = '';
+    try { GAMES[a.g].start(ctx); }
+    catch (err) { console.error(err); stage.innerHTML = '<div class="panel"><h2>Ups…</h2><p>Este juego ha tenido un problema.</p></div>'; }
+  };
+  ctx.on(stage, 'click', e => {
+    if (!started) {
+      if (e.target.closest('[data-start]')) begin();
+      else if (e.target.closest('[data-speak]')) say(ctx.instr.text, { lang: ctx.instr.lang });
+      return;
+    }
+    if (e.target.closest('[data-speak]')) say(ctx.speakText?.() || '');
+  });
+  const showIntro = ctx.instr && (state.settings.instrMode === 'always' || !p.seenGames?.[instructionKey(a)]);
+  if (!showIntro) return begin();
+  stage.innerHTML = `
+    <div class="intro">
+      <div class="intro-top">${pip('happy', 110)}<span class="intro-icon">${GAMES[a.g].icon}</span></div>
+      <h2>${esc(a.title)}</h2>
+      <p class="intro-text">${esc(ctx.instr.text)}</p>
+      <div class="row">
+        <button class="btn" data-speak aria-label="Escuchar otra vez">🔊</button>
+        <button class="btn primary go-btn" data-start>▶ ${lang === 'es' ? '¡Vamos!' : 'Let’s go!'}</button>
+      </div>
+    </div>`;
+  say(ctx.instr.text, { lang: ctx.instr.lang });
 }
 
 function finish(ctx, p, score) {
@@ -228,6 +259,13 @@ function finish(ctx, p, score) {
 }
 
 // ---------- zona de padres ----------
+function voiceSelect(key, lang, chosen) {
+  const list = voicesFor(lang);
+  const opts = list.map((v, i) => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === chosen ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})${i === 0 ? ' ★' : ''}</option>`).join('');
+  return `<select data-set="${key}"><option value="" ${chosen ? '' : 'selected'}>Automática (la mejor: ${esc(list[0]?.name ?? 'ninguna')})</option>${opts}</select>`;
+}
+if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', () => { if (parentsOpen && location.hash === '#/parents') screenParents(); });
+
 function screenGate() {
   const a = 3 + Math.floor(Math.random() * 7), b = 3 + Math.floor(Math.random() * 7), ans = a * b;
   const opts = new Set([ans]);
@@ -284,9 +322,31 @@ function screenParents() {
           <option value="en-US" ${s.accent === 'en-US' ? 'selected' : ''}>Inglés americano</option>
           <option value="en-GB" ${s.accent === 'en-GB' ? 'selected' : ''}>Inglés británico</option>
         </select></label>
-      <label class="field">Velocidad de voz <input type="range" min="0.6" max="1.1" step="0.05" value="${s.rate}" data-set="rate"></label>
+      <label class="field">Voz en inglés ${voiceSelect('voiceEn', s.accent, s.voiceEn)}</label>
+      <button class="btn small" data-act="say" data-text="Hello! I am Pip. Let's learn English together!">🔊 Probar voz en inglés</button>
+      <label class="field">Velocidad de voz <input type="range" min="0.5" max="1.1" step="0.05" value="${s.rate}" data-set="rate"></label>
+      <p class="muted small">Más a la izquierda = más despacio. Recomendado para 4–6 años: 0,7.</p>
+      <h4>Instrucciones de los juegos</h4>
+      <label class="field">Idioma de las instrucciones
+        <select data-set="instrLang">
+          <option value="es" ${s.instrLang !== 'en' ? 'selected' : ''}>Español</option>
+          <option value="en" ${s.instrLang === 'en' ? 'selected' : ''}>Inglés</option>
+        </select></label>
+      <label class="field">¿Cuándo explicar cómo se juega?
+        <select data-set="instrMode">
+          <option value="always" ${s.instrMode !== 'first' ? 'selected' : ''}>Antes de cada actividad</option>
+          <option value="first" ${s.instrMode === 'first' ? 'selected' : ''}>Solo la primera vez de cada juego</option>
+        </select></label>
+      <label class="field">Voz en español ${voiceSelect('voiceEs', 'es-ES', s.voiceEs)}</label>
+      <button class="btn small" data-act="say" data-lang="es" data-text="Hola, soy Pip. Escucha y toca la respuesta correcta.">🔊 Probar voz en español</button>
+      <p class="muted small">Durante el juego, el botón ❓ repite las instrucciones.</p>
       <label class="check"><input type="checkbox" data-set="sfx" ${s.sfx ? 'checked' : ''}> Efectos de sonido</label>
-      <button class="btn small" data-act="say" data-text="Hello! I am Pip. Let's learn English!">🔊 Probar voz</button>
+      <details class="voices-help"><summary>¿Cómo conseguir una voz mejor? (gratis)</summary>
+        <p><b>iPad / iPhone:</b> Ajustes → Accesibilidad → Contenido leído → Voces → Inglés → elige una voz <i>Mejorada</i> o <i>Premium</i> (por ejemplo Ava, Zoe o Evan) y descárgala. Haz lo mismo en Español. Luego vuelve aquí y elígela en la lista.</p>
+        <p><b>Android:</b> Ajustes → Ajustes adicionales → Idiomas → Salida de texto a voz → Servicios de Google → Instalar datos de voz → Inglés (Estados Unidos) o Inglés (Reino Unido) → descarga la voz que más te guste.</p>
+        <p><b>Ordenador:</b> en Microsoft Edge aparecen voces "Natural" (Aria, Jenny, Guy…) que suenan muy bien.</p>
+        <p>La app elige sola la mejor voz que encuentra, pero puedes fijar otra arriba.</p>
+      </details>
       <p class="muted">${VALID.length} actividades y ${Object.keys(GAMES).length} tipos de juego · ${counts}</p>
       <p class="muted">Todo se guarda solo en este dispositivo. Sin cuentas, sin anuncios y sin enviar datos.
       ${'speechSynthesis' in window ? '' : '<br><b>Este navegador no tiene síntesis de voz.</b>'}</p>
@@ -316,7 +376,8 @@ const actions = {
   'back-world': () => go(`/world/${lastWorld}`),
   quit: () => go(`/world/${lastWorld}`),
   again: () => render(),
-  say: el => say(el.dataset.text),
+  say: el => say(el.dataset.text, { lang: el.dataset.lang || 'en' }),
+  help: () => { if (session?.instr) say(session.instr.text, { lang: session.instr.lang }); },
   gate: el => { if (el.dataset.ok === '1') { parentsOpen = true; go('/parents'); } else { sfx.bad(); go('/'); } },
   'set-age': el => {
     const p = state.profiles.find(x => x.id === el.dataset.pid);
@@ -347,7 +408,10 @@ app.addEventListener('change', e => {
   const k = e.target.dataset.set; if (!k) return;
   const t = e.target;
   state.settings[k] = t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.value;
+  if (k === 'accent') { state.settings.voiceEn = ''; save(); return screenParents(); }
   save();
+  if (k === 'voiceEn' || k === 'rate') say('Hello! I am Pip.');
+  if (k === 'voiceEs') say('Hola, soy Pip.', { lang: 'es' });
 });
 
 // ---------- arranque ----------

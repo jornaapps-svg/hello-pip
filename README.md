@@ -95,6 +95,15 @@ Todo el contenido está en `js/content.js`, organizado por temas. Cada tema ofre
 
 Si cambias archivos con la app ya instalada, sube `CACHE` en `sw.js`.
 
+## Voz e instrucciones
+
+- **Antes de cada actividad** aparece una tarjeta "¿cómo se juega?" leída en voz alta, en español o en inglés (se elige en la zona de padres). El botón ❓ la repite durante el juego. También se puede configurar para que solo salga la primera vez de cada juego.
+- **La app elige la mejor voz del dispositivo:** primero las Premium/Mejoradas/Natural/Neural, luego las de Google, y evita las voces de broma de Apple. En la zona de padres se puede fijar otra voz para inglés y otra para español y probarlas.
+- **Habla frase a frase**, con pausas. La velocidad por defecto es 0,8 y se puede bajar hasta 0,5.
+- **Voces mejores, gratis:**
+  - **iPad/iPhone:** Ajustes → Accesibilidad → Contenido leído → Voces → descarga una voz Mejorada o Premium (Ava, Zoe, Evan…).
+  - **Android:** Ajustes → Idiomas → Salida de texto a voz → Google → Instalar datos de voz.
+
 ## Limitaciones conocidas
 
 - **Voz:** la calidad depende del dispositivo. En Android/Chrome suele haber voz en inglés; en algunos Windows hay que instalarla.
